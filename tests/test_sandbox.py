@@ -1,3 +1,8 @@
+import sys
+
+import pytest
+
+from mcp_servers.py_sandbox import sandbox
 from mcp_servers.py_sandbox.sandbox import run_python
 
 
@@ -27,3 +32,32 @@ def test_computation_over_fetched_data():
     )
     r = run_python(code)
     assert r.ok and "['C', 'A']" in r.output
+
+
+def test_environment_does_not_contain_secrets(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
+    r = run_python("import os; print(sorted(os.environ))")
+    assert r.ok and "ANTHROPIC" not in r.output
+
+
+def test_long_errors_keep_their_last_line():
+    r = run_python("import json\n" + "x = 1\n" * 5 + "def f(n):\n    return f(n - 1) if n else json.loads('nope')\nf(60)")
+    assert not r.ok and "JSONDecodeError" in r.output
+
+
+def test_a_sleeping_snippet_is_stopped(monkeypatch):
+    # Sleeping uses no CPU time, so only the wall-clock limit can catch it.
+    monkeypatch.setattr(sandbox, "WALL_TIMEOUT_S", 1)
+    r = run_python("import time; time.sleep(15)")
+    assert not r.ok and "timed out" in r.output
+
+
+def test_files_cannot_be_written():
+    r = run_python("f = open('x.txt', 'w'); f.write('hello'); f.flush()")
+    assert not r.ok
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the memory limit is applied on Linux only")
+def test_memory_is_limited():
+    r = run_python("print(len(bytearray(1024 ** 3)))")
+    assert not r.ok and "MemoryError" in r.output

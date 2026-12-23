@@ -6,9 +6,12 @@ Isolation applied on POSIX via `resource` rlimits in a preexec hook:
   * RLIMIT_FSIZE— max bytes the child may write (0 = no file writes)
 Plus: runs in a throwaway temp cwd, wall-clock timeout, and stdout cap.
 
-This is a pragmatic single-host boundary. For untrusted multi-tenant use,
-wrap the child in gVisor / a microVM / Docker with `--network none`; the
-`preexec` limits still apply inside those and compose cleanly.
+The child also gets a clean environment, so it does not inherit API keys.
+
+These are limits, not isolation. The code still runs as the same user: it can
+read that user's files, look at other processes and open network connections.
+For untrusted input, wrap the child in gVisor / a microVM / Docker with
+`--network none`; the `preexec` limits still apply inside those.
 """
 from __future__ import annotations
 
@@ -23,6 +26,8 @@ MEM_BYTES = 256 * 1024 * 1024  # 256 MB
 FSIZE_BYTES = 0  # no file writes
 WALL_TIMEOUT_S = 8
 OUTPUT_CAP = 20_000
+ERROR_CAP = 2_000
+CLEAN_ENV = {"PATH": os.defpath, "LANG": "C.UTF-8"}  # nothing secret
 
 
 def _limits() -> None:  # pragma: no cover - runs only in the child process
@@ -56,6 +61,7 @@ def run_python(code: str) -> SandboxResult:
                 text=True,
                 timeout=WALL_TIMEOUT_S,
                 cwd=workdir,
+                env=CLEAN_ENV,
                 preexec_fn=preexec,
             )
         except subprocess.TimeoutExpired:
@@ -63,5 +69,6 @@ def run_python(code: str) -> SandboxResult:
     if proc.returncode < 0:  # killed by a signal (e.g. SIGXCPU / SIGXFSZ resource limit)
         return SandboxResult(False, f"ERROR: terminated by resource limit (signal {-proc.returncode})")
     if proc.returncode != 0:
-        return SandboxResult(False, f"ERROR: {proc.stderr[:2000] or 'non-zero exit'}")
+        # Keep the end: the last line of a traceback says what went wrong.
+        return SandboxResult(False, f"ERROR: {proc.stderr[-ERROR_CAP:] or 'non-zero exit'}")
     return SandboxResult(True, (proc.stdout or "(no stdout)")[:OUTPUT_CAP])
