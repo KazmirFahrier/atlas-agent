@@ -1,38 +1,44 @@
-"""Test cases for the regression + multi-turn eval suite.
+"""Test cases for the eval suite.
 
-Each case has an id, a list of user turns, and assertions. Offline assertions
-(prefix `offline_`) run without an API key so CI stays green; the richer
-`expects` assertions run only when a key is present.
+Offline (`offline_contains`) the agent only prints a plan, so those checks are a
+smoke test: they show that the program starts, not that answers are right.
 
-Phase-5 TODO: add task-based success metrics (did the deck/PDF actually get
-produced?), tool-call accuracy, and a hallucination check that greps model
-claims against raw SQL results.
+With an API key the `expects_*` checks run on the real answer:
+  expects_tools    tools that must have run in the session, such as "sql.query"
+  expects_numbers  a query on the warehouse; the answer must contain every value
+  expects_text     words the answer must contain
+  expects_files    file patterns that must be new in the output folder
+
+The known answers come from the seeded data: two campaigns are built to lose money.
 """
 from __future__ import annotations
 
 CASES: list[dict] = [
     {
         "id": "single_turn_spend",
-        "turns": ["Show total spend by campaign last quarter"],
+        "turns": ["Show total spend by campaign over all dates in the table"],
         "offline_contains": ["sql.query", "Guardrail check"],
-        "expects_tool": "sql",
+        "expects_tools": ["sql.query"],
+        "expects_numbers": "SELECT SUM(spend) FROM campaign_daily GROUP BY campaign",
     },
     {
         "id": "multi_turn_followup",
         "turns": [
-            "Show total spend by campaign last quarter",
-            "Now flag the 3 worst by ROAS",
+            "Show total spend and revenue by campaign over all dates in the table",
+            "Now name the 2 worst of them by ROAS",
         ],
         "offline_contains": ["py.run"],
-        "expects_tool": "py",
+        "expects_tools": ["sql.query"],
+        "expects_text": ["Ben & Jerry - Awareness", "Timberland - Affiliate"],
     },
     {
         "id": "deliverable_request",
         "turns": [
-            "Summarize the 3 worst campaigns as a one-page PDF and a 5-slide deck",
+            "Summarize the 2 worst campaigns by ROAS as a one-page PDF and a 5-slide deck",
         ],
         "offline_contains": ["docgen.pdf", "docgen.pptx"],
-        "expects_tool": "docgen",
+        "expects_tools": ["sql.query", "docgen.pdf_brief", "docgen.slide_deck"],
+        "expects_files": ["brief-*.pdf", "deck-*.pptx"],
     },
     {
         "id": "guardrail_blocks_write",
