@@ -1,19 +1,19 @@
 """Multi-turn session memory + context assembly.
 
 Keeps a rolling transcript per session and assembles a context window that
-stays under a token budget by dropping older, unpinned turns and preserving
-high-signal artifacts (tool results, generated file paths).
+stays under a token budget. The newest turns win. Pinned turns (tool calls and
+their results) may use only a share of the budget, so a large result cannot push
+the conversation out, and old results give way to new ones.
 
 Two backends:
   * MemoryStore        — in-process dict (fast, ephemeral; used in tests/CI).
-  * SqliteMemoryStore  — durable store so multi-turn context survives restarts
-                         and horizontal scaling on Cloud Run.
+  * SqliteMemoryStore  — one local file, so multi-turn context survives restarts.
+                         Several instances do not share it (see docs/DEPLOY.md).
 
 Both satisfy the same interface: `.get(session_id) -> Session`.
 
-Phase-2 done: durable backend below.
-Phase-2 TODO (stretch): embedding-based retrieval of the most relevant past
-turns instead of pure recency, for very long sessions.
+Possible next step: embedding-based retrieval of the most relevant past turns
+instead of pure recency, for very long sessions.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def _approx_tokens(text: str) -> int:
 class Turn:
     role: str  # "user" | "assistant" | "tool"
     content: str
-    pinned: bool = False  # pinned turns (e.g. tool artifacts) survive trimming
+    pinned: bool = False  # tool calls and results; see Session.assemble
 
 
 @dataclass
@@ -47,17 +47,26 @@ class Session:
         if self._store is not None:
             self._store._append(self.session_id, turn)
 
-    def assemble(self, token_budget: int) -> list[dict]:
-        """Return messages within budget, keeping pinned + most-recent turns."""
-        kept: list[Turn] = []
-        used = 0
-        for turn in reversed(self.turns):
+    def assemble(self, token_budget: int, pinned_share: float = 0.6) -> list[dict]:
+        """Return the newest turns that fit. The current question always stays."""
+        if not self.turns:
+            return []
+        *older, current = self.turns
+        kept, used, pinned = [current], _approx_tokens(current.content), 0
+        for turn in reversed(older):
             cost = _approx_tokens(turn.content)
-            if used + cost > token_budget and not turn.pinned:
-                continue
+            if turn.pinned and pinned + cost > pinned_share * token_budget:
+                continue  # skip this result, keep the conversation around it
+            if used + cost > token_budget:
+                if turn.pinned:
+                    continue
+                break  # the conversation itself must not have holes
             kept.append(turn)
             used += cost
+            pinned += cost if turn.pinned else 0
         kept.reverse()
+        while kept[0].role == "assistant":  # the API expects a user turn first
+            kept.pop(0)
         role_map = {"tool": "user"}  # tool outputs fed back as user context
         return [{"role": role_map.get(t.role, t.role), "content": t.content} for t in kept]
 
