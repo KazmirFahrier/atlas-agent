@@ -3,12 +3,13 @@
 Isolation logic lives in `sandbox.run_python` (importable + unit-tested):
 CPU/memory/file-size rlimits, throwaway cwd, wall-clock timeout, stdout cap.
 
-Phase-3 TODO (stretch): wrap in gVisor / Docker `--network none` for a true
-untrusted-multi-tenant boundary; the rlimits below still compose inside it.
+The limits do not block the network or hide the user's files. See sandbox.py
+for what is needed before running code from people you do not trust.
 """
 from __future__ import annotations
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
 
 from .sandbox import run_python
 
@@ -19,10 +20,15 @@ mcp = FastMCP("py-sandbox")
 def run(code: str) -> str:
     """Execute a short Python snippet and return its stdout.
 
-    Use for analysis/ranking over data you already fetched via SQL. No network,
-    no file writes, 4 CPU-seconds and 256 MB max. Print what you want back.
+    Use it for every calculation on data you already fetched via SQL: shares,
+    differences, rankings. Standard library only. Each run starts empty, so paste the
+    data into the code and print what you want back. Limits: 4 CPU-seconds, 8 seconds
+    in total and 256 MB. Files cannot be written. Do not use the network.
     """
-    return run_python(code).output
+    result = run_python(code)
+    if not result.ok:
+        raise ToolError(result.output)  # sets isError, so the agent knows it failed
+    return result.output
 
 
 if __name__ == "__main__":

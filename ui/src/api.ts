@@ -10,7 +10,10 @@ export async function ask(question: string, sessionId: string): Promise<string> 
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, session_id: sessionId }),
   });
-  if (!res.ok) throw new Error(`request failed: ${res.status}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? `request failed: ${res.status}`);
+  }
   const data: AskResponse = await res.json();
   return data.answer;
 }
@@ -20,4 +23,10 @@ export async function ask(question: string, sessionId: string): Promise<string> 
 export function extractArtifacts(answer: string): string[] {
   const matches = answer.match(/\/\S+\.(pdf|pptx)/gi);
   return matches ? Array.from(new Set(matches)) : [];
+}
+
+// The agent reports a path on the server's disk. Browsers do not open those, so
+// link to the server's download route instead.
+export function downloadUrl(path: string): string {
+  return `/files/${encodeURIComponent(path.split("/").pop() ?? "")}`;
 }

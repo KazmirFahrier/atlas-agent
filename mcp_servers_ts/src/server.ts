@@ -6,7 +6,7 @@
  * returning the server time — a stand-in for a real TS-side integration
  * (e.g. a Google Workspace or Ads API client) added in a later phase.
  *
- * Build:  npm install && npm run build   ->   dist/server.js
+ * Build:  npm ci && npm run build   ->   dist/server.js
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";

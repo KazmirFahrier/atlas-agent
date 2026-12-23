@@ -15,8 +15,8 @@ except Exception:  # dotenv optional at runtime
 @dataclass(frozen=True)
 class Config:
     anthropic_api_key: str | None = os.environ.get("ANTHROPIC_API_KEY")
-    model: str = os.environ.get("ATLAS_MODEL", "claude-sonnet-4-5")
-    max_tokens: int = int(os.environ.get("ATLAS_MAX_TOKENS", "2048"))
+    model: str = os.environ.get("ATLAS_MODEL", "claude-sonnet-5-6")
+    max_tokens: int = int(os.environ.get("ATLAS_MAX_TOKENS", "16000"))
     max_steps: int = int(os.environ.get("ATLAS_MAX_STEPS", "16"))
     token_budget: int = int(os.environ.get("ATLAS_TOKEN_BUDGET", "8000"))
     db_path: str = os.environ.get("ATLAS_DB_PATH", "data/warehouse.duckdb")
