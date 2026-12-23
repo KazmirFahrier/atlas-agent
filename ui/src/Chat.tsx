@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ask, extractArtifacts } from "./api";
+import { ask, downloadUrl, extractArtifacts } from "./api";
 
 interface Message {
   role: "user" | "assistant";
@@ -61,7 +61,7 @@ export function Chat() {
             {m.artifacts && m.artifacts.length > 0 && (
               <div className="artifacts">
                 {m.artifacts.map((a) => (
-                  <a key={a} href={`file://${a}`} download>
+                  <a key={a} href={downloadUrl(a)} download>
                     ⬇ {a.split("/").pop()}
                   </a>
                 ))}

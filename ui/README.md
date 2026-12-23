@@ -10,14 +10,14 @@ deliverables as download links.
 Start the orchestrator API in one terminal:
 
 ```bash
-python -m orchestrator.serve      # serves /ask + /healthz on :8080
+python -m orchestrator.serve      # serves /ask, /files and /health on :8080
 ```
 
-Then the UI (Vite proxies /ask to :8080):
+Then the UI (Vite proxies the API routes to :8080):
 
 ```bash
 cd ui
-npm install
+npm ci
 npm run dev                        # http://localhost:5173
 ```
 
