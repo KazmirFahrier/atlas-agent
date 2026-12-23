@@ -1,12 +1,13 @@
 """Regression tests for the audit fixes (#1-#5)."""
 import asyncio
+import dataclasses
 from dataclasses import dataclass
 
 import pytest
 
 from orchestrator import agent
-from orchestrator.guardrails import acall_with_retry
-from orchestrator.memory import MemoryStore
+from orchestrator.guardrails import ToolCallError, acall_with_retry
+from orchestrator.memory import MemoryStore, SqliteMemoryStore
 
 
 @dataclass
@@ -59,10 +60,10 @@ def test_tool_crash_returns_is_error_not_raise():
     assert "tool failed" in result["content"].lower()
 
 
-def test_success_path_returns_content_and_server():
+def test_success_path_returns_content_and_tool_name():
     block = FakeBlock("sql__query", {"query": "SELECT 1"})
-    result, server = _dispatch(FakeMcp(result='[{"x":1}]'), block)
-    assert server == "sql" and result.get("is_error") is None
+    result, called = _dispatch(FakeMcp(result='[{"x":1}]'), block)
+    assert called == "sql.query" and result.get("is_error") is None
     assert result["content"] == '[{"x":1}]'
 
 
@@ -74,20 +75,46 @@ def test_async_retry_recovers_after_transient_failures():
     assert out == "ok" and mcp.calls == 3  # 2 failures + 1 success
 
 
+def test_a_failed_tool_is_not_retried():
+    calls = []
+
+    async def failing_tool():
+        calls.append(1)
+        raise ToolCallError("wrong column")
+
+    with pytest.raises(ToolCallError):
+        asyncio.run(acall_with_retry(failing_tool))
+    assert len(calls) == 1
+
+
 # --- Fix #3: bad tool args are rejected by schema validation -----------------
 
 def test_schema_validation_blocks_bad_args():
     block = FakeBlock("sql__query", {"query": 123})  # query must be a string
-    result, server = _dispatch(FakeMcp(), block)
-    assert result["is_error"] is True and server is None
+    mcp = FakeMcp()
+    result, called = _dispatch(mcp, block)
+    assert result["is_error"] is True and called is None
+    assert "schema" in result["content"] and mcp.calls == 0
+
+
+def test_an_empty_result_is_an_error():
+    result, called = _dispatch(FakeMcp(result=" "), FakeBlock("py__run", {"code": "x"}))
+    assert result["is_error"] is True and called is None
 
 
 # --- Fix #4: durable memory is used by the live path ------------------------
 
+def test_memory_is_durable_by_default(tmp_path, monkeypatch):
+    config = dataclasses.replace(agent.CONFIG, sessions_path=str(tmp_path / "s.db"), persist_memory=True)
+    monkeypatch.setattr(agent, "CONFIG", config)
+    monkeypatch.setattr(agent, "_STORE", None)
+    assert isinstance(agent._store(), SqliteMemoryStore)
+
+
 def test_offline_answer_records_and_traces(tmp_path):
     agent.set_store(MemoryStore())
     text, trace = agent.answer_traced("Total spend by campaign", "sess-1")
-    assert trace == ["sql", "py", "docgen"]
+    assert trace == []  # offline mode plans, it does not call tools
     assert "offline mode" in text
     # second turn on same session should see the first turn in memory
     store = agent._store()
