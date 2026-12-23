@@ -3,20 +3,22 @@ name = "atlas-agent"
 version = "0.1.0"
 description = "MCP-native agentic workspace assistant: sandboxed SQL/Python, guardrails, memory, docgen."
 requires-python = ">=3.10"
+# Every package stops before its next major version. requirements.lock has the exact
+# versions that CI and the Docker image use.
 dependencies = [
-    "mcp>=1.2.0,<2",
-    "anthropic>=0.39.0",
-    "duckdb>=1.1.0",
-    "jsonschema>=4.21.0",
-    "pydantic>=2.6.0",
-    "python-pptx>=0.6.23",
-    "reportlab>=4.1.0",
-    "tenacity>=8.2.0",
-    "python-dotenv>=1.0.0",
+    "mcp>=1.26,<2",
+    "anthropic>=0.39.0,<3",
+    "duckdb>=1.1.0,<3",
+    "jsonschema>=4.21.0,<5",
+    "pydantic>=2.6.0,<3",
+    "python-pptx>=0.6.23,<2",
+    "reportlab>=4.1.0,<6",
+    "tenacity>=8.2.0,<10",
+    "python-dotenv>=1.0.0,<2",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.4"]
+dev = ["pytest>=8.0,<10", "ruff>=0.4,<1"]
 
 [build-system]
 requires = ["setuptools>=68"]

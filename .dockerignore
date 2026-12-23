@@ -1,0 +1,18 @@
+# Never copy secrets, local data or build output into the image.
+.env
+.env.*
+!.env.example
+.git
+.github
+.venv
+**/__pycache__
+**/node_modules
+**/dist
+*.egg-info
+.pytest_cache
+.ruff_cache
+data/*.duckdb*
+data/sessions.db*
+out
+ui
+mcp_servers_ts
