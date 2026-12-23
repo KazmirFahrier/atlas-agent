@@ -41,7 +41,7 @@ async def run() -> None:
     mcp = McpClient()
     await mcp.connect(["sql", "py", "docgen"])
     try:
-        rows = json.loads(await mcp.call("sql", "query", {"query": QUERY}))
+        rows = json.loads(await mcp.call("sql", "query", {"query": QUERY}))["rows"]
         rank_code = (
             "import json\n"
             f"rows = {rows!r}\n"
